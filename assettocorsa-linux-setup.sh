@@ -30,14 +30,14 @@ BOLD=$'\e[1m'
 RED=$'\e[31m'
 YELLOW=$'\e[33m'
 
-function hyperlink {
+hyperlink() {
   local text="$1"
   local link="$2"
   printf "\e]8;;${link}\e\\${text}\e]8;;\e\\"
 }
 
 # Provides a yes/no prompt.
-function ask {
+ask() {
   while true; do
     read -rp "$* [y/n]: " yn
     case $yn in
@@ -48,7 +48,7 @@ function ask {
 }
 
 # Executes given command, exits with an error if the command fails.
-function run {
+run() {
   output="$("$@" 2>&1)"
   status=$?
   if [[ $status != "0" ]]; then
@@ -64,7 +64,7 @@ ${YELLOW}If this is an issue, please report it on Github.${RESET}
 }
 
 # Returns the executable for given string, supports aliases.
-function getbin {
+getbin() {
   local cmd="$1"
   if ! declare -p BASH_ALIASES > /dev/null; then
     declare -A BASH_ALIASES=()
@@ -82,7 +82,7 @@ function getbin {
 }
 
 # Retruns 0 if the given variable is set, otherwise returns 1.
-function is-set {
+is-set() {
   varname="$1"
   if [[ -z "${!varname+x}" ]]; then
     return 1
@@ -90,12 +90,12 @@ function is-set {
   return 0
 }
 
-function get-os-release-var {
+get-os-release-var() {
   local name="$1"
   run bash -c "source /etc/os-release; echo \"\$$name\""
 }
 
-function check-deps {
+check-deps() {
   # Defining dependencies
   local deps=("wget" "tar" "unzip" "glib2" "winetricks" "protontricks")
   # Defining supported distros
@@ -240,7 +240,7 @@ STEAM_LIBRARY_VDF="$STEAM_DIR/steamapps/libraryfolders.vdf"
 AC_DESKTOP="$HOME/.local/share/applications/Assetto Corsa.desktop"
 
 # Getting path to Assetto Corsa
-function ac-path-prompt {
+ac-path-prompt() {
   echo "Enter path to ${BOLD}steamapps/common/assettocorsa${RESET}:"
   while :; do
     read -ei "$PWD/" path &&
@@ -285,7 +285,7 @@ STEAMAPPS="${AC_COMMON%"/common/assettocorsa"}"
 AC_COMPATDATA="$STEAMAPPS/compatdata/244210"
 
 # Checking for potential disk issues
-function check-disk {
+check-disk() {
   local dev_path="$(findmnt -no SOURCE --target "$AC_COMPATDATA")"
   dev_path="${dev_path%\[/home\]}"
   local filesystem_type="$(lsblk -no fstype "$dev_path")"
@@ -313,7 +313,7 @@ fi
 # Optional steps:
 
 # Asking whether to delete start menu shortcut which might cause content manager to crash
-function check-start-menu-shortcut {
+check-start-menu-shortcut() {
   local link_file="$AC_COMPATDATA/pfx/drive_c/users/steamuser/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Content Manager.lnk"
   if [[ -f "$link_file" ]]; then
     echo "Start Menu Shortcut for Content Manager found. This might be causing crashes on start-up."
@@ -326,7 +326,7 @@ function check-start-menu-shortcut {
 }
 
 # Checking if ProtonGE is installed
-function check-proton {
+check-proton() {
   local ProtonGE="ProtonGE $GE_VERSION"
   printf "$ProtonGE is the latest tested version that works."
   echo " Using any other version may not work."
@@ -340,7 +340,7 @@ function check-proton {
   fi
 }
 
-function install-proton {
+install-proton() {
   local ge_repo_link="https://github.com/GloriousEggroll/proton-ge-custom"
   local ge_download_link="$ge_repo_link/releases/download"
   local ge_download_link="$ge_download_link/GE-Proton$GE_VERSION/GE-Proton$GE_VERSION.tar.gz"
@@ -366,7 +366,7 @@ function install-proton {
 }
 
 # Asking whether to delete wineprefix
-function check-wineprefix {
+check-wineprefix() {
   if [ -d "$AC_COMPATDATA/pfx" ]; then
     echo "Found existing Wineprefix. Deleting it may solve AC not launching/crashing."
     if ask "Delete existing Wineprefix and Content Manager? (preserves configs, presets and mods)"; then
@@ -377,7 +377,7 @@ function check-wineprefix {
   fi
 }
 
-function delete-wineprefix {
+delete-wineprefix() {
   # asking whether to get rid of previous configs
   if [[ -d "ac_configs/" ]]; then
     echo "Found previous save of AC and CM configs in ${BOLD}$PWD/ac_configs/${RESET}."
@@ -433,7 +433,7 @@ function delete-wineprefix {
 }
 
 # Checking if Content Manager is installed
-function check-content-manager {
+check-content-manager() {
   if [[ -f "$AC_COMMON/AssettoCorsa_original.exe" ]]; then
     local string="Reinstall Content Manager?"
   else
@@ -444,7 +444,7 @@ function check-content-manager {
   fi
 }
 
-function install-content-manager {
+install-content-manager() {
   echo "Installing Content Manager..."
   run wget -q "https://acstuff.club/app/latest.zip" -P "temp/"
   run unzip -q "temp/latest.zip" -d "temp/"
@@ -488,7 +488,7 @@ function install-content-manager {
   echo "When starting Content Manager, set the root Assetto Corsa folder to ${BOLD}Z:$AC_COMMON${RESET}"
 }
 
-function check-csp {
+check-csp() {
   local current_CSP_version=""
   local data_manifest_file="$AC_COMMON/extension/config/data_manifest.ini"
   if [[ -f "$data_manifest_file" ]]; then
@@ -505,7 +505,7 @@ function check-csp {
   fi
 }
 
-function install-csp {
+install-csp() {
   local reg_dwrite="$(echo "$(cat "$AC_COMPATDATA/pfx/user.reg")" | grep "dwrite")"
   if [[ $reg_dwrite == "" ]]; then
     echo "Adding DLL override 'dwrite'..."
@@ -531,7 +531,7 @@ function install-csp {
   run protontricks 244210 corefonts
 }
 
-function check-csp-config {
+check-csp-config() {
   local cfg_file="$AC_COMMON/extension/config/data_alt_mapping.ini"
   if [[ ! -f "$cfg_file" ]]; then
     return
@@ -547,21 +547,22 @@ function check-csp-config {
   fi
 }
 
-function fix-csp-config {
+fix-csp-config() {
   run sed '/\[NAMES_WINE\]/,$d' "$cfg_file" -i
 }
 
-function check-dxvk {
+check-dxvk() {
   if ask "Install DXVK? (can improve performance in some cases)"; then
     install-dxvk
   fi
 }
-function install-dxvk {
+
+install-dxvk() {
   echo "Installing DXVK..."
   run protontricks --no-background-wineserver 244210 dxvk
 }
 
-function check-generated-files {
+check-generated-files() {
   if [ ! -d "$AC_COMPATDATA/pfx/drive_c/Program Files (x86)/Steam/config" ]; then
     echo "\
 ${BOLD}Before proceeding, please do the following to generate the wineprefix:
