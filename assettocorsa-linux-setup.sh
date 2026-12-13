@@ -14,14 +14,14 @@ fi
 shopt -s expand_aliases
 
 # Preventing from running as root
-if [[ $USER == "root" ]]; then
+if [[ "$USER" == "root" ]]; then
   echo "Please do not run as root."
   exit 1
 fi
 
 # Constants
 GE_VERSION="9-20"
-CSP_VERSION="0.2.11"
+CSP_VERSION="0.3.1"
 REPO_LINK="https://github.com/sihawido/assettocorsa-linux-setup"
 
 # Defining text styles for readablity
