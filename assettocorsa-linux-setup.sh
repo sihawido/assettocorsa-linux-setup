@@ -24,11 +24,11 @@ GE_VERSION="9-20"
 CSP_VERSION="0.3.1"
 REPO_LINK="https://github.com/sihawido/assettocorsa-linux-setup"
 
-# Defining text styles for readablity
-bold=$(echo -e "\033[1m")
-warning=$(echo -e "\033[33m")
-error=$(echo -e "${bold}\033[31m")
-reset=$(echo -e "\033[0m")
+# Text styles
+RESET=$'\e[0m'
+BOLD=$'\e[1m'
+RED=$'\e[31m'
+YELLOW=$'\e[33m'
 
 function hyperlink {
   local text="$1"
@@ -54,10 +54,10 @@ function run {
   if [[ $status != "0" ]]; then
     line=($(caller))
     echo "
-${error}Encountered an error while running '$@' at line $line:${reset}
+${RED}Encountered an error while running '$@' at line $line:${RESET}
 $output
 
-${warning}If this is an issue, please report it on Github.${reset}
+${YELLOW}If this is an issue, please report it on Github.${RESET}
 "
     exit "$status"
   fi
@@ -156,7 +156,7 @@ with your system details to add it as supported."
       bin="unzip"
     fi
     if ! getbin "$bin" > /dev/null; then
-      install_command="${bold}sudo $pm_install $package${reset}"
+      install_command="${BOLD}sudo $pm_install $package${RESET}"
       echo "$bin is not installed, run $install_command to install."
       exit 1
     fi
@@ -241,7 +241,7 @@ AC_DESKTOP="$HOME/.local/share/applications/Assetto Corsa.desktop"
 
 # Getting path to Assetto Corsa
 function ac-path-prompt {
-  echo "Enter path to ${bold}steamapps/common/assettocorsa${reset}:"
+  echo "Enter path to ${BOLD}steamapps/common/assettocorsa${RESET}:"
   while :; do
     read -ei "$PWD/" path &&
     # Converting '~/directory/' to '/home/user/directory'
@@ -271,7 +271,7 @@ else
 fi
 
 if [[ -d "$AC_COMMON" ]]; then
-  echo "Found ${bold}$AC_COMMON${reset}"
+  echo "Found ${BOLD}$AC_COMMON${RESET}"
   if ! ask "Is that the right installation?"; then
     ac-path-prompt
   fi
@@ -290,12 +290,12 @@ function check-disk {
   dev_path="${dev_path%\[/home\]}"
   local filesystem_type="$(lsblk -no fstype "$dev_path")"
   if [[ "$filesystem_type" == "ntfs" ]]; then
-    echo "${warning}Assetto Corsa is installed on a NTFS partition. This will cause issues.${reset}"
+    echo "${YELLOW}Assetto Corsa is installed on a NTFS partition. This will cause issues.${RESET}"
   fi
   local available_space=($(df -P "$AC_COMPATDATA" | tail -1))
   available_space="${available_space[3]}"
   if (( available_space < 1000000 )); then
-    echo "${warning}The disk that Assetto Corsa is installed on has less than 1GB of free space.${reset}"
+    echo "${YELLOW}The disk that Assetto Corsa is installed on has less than 1GB of free space.${RESET}"
   fi
 }
 check-disk
@@ -358,11 +358,11 @@ function install-proton {
   run tar -xzf "temp/GE-Proton$GE_VERSION.tar.gz" -C "temp/"
   run cp -rfa "temp/GE-Proton$GE_VERSION" "$COMPAT_TOOLS_DIR"
   run rm -rf "temp/"
-  echo "${bold}To enable ProtonGE for Assetto Corsa:
+  echo "${BOLD}To enable ProtonGE for Assetto Corsa:
  1. Restart Steam
  2. Go to Assetto Corsa > Properties > Compatability
  3. Turn on 'Force the use of a specific Steam Play compatability tool'
- 4. From the drop-down, select $ProtonGE.${reset}"
+ 4. From the drop-down, select $ProtonGE.${RESET}"
 }
 
 # Asking whether to delete wineprefix
@@ -380,7 +380,7 @@ function check-wineprefix {
 function delete-wineprefix {
   # asking whether to get rid of previous configs
   if [[ -d "ac_configs/" ]]; then
-    echo "Found previous save of AC and CM configs in ${bold}$PWD/ac_configs/${reset}."
+    echo "Found previous save of AC and CM configs in ${BOLD}$PWD/ac_configs/${RESET}."
     if ask "Delete previous saves to proceed?"; then
       run rm -r "ac_configs/"
     else
@@ -481,11 +481,11 @@ function install-content-manager {
     echo "Adding ability to open acmanager links..."
     run sed "s|steam steam://rungameid/244210|$APPLAUNCH_AC|g" -i "$AC_DESKTOP"
     run gio mime x-scheme-handler/acmanager "Assetto Corsa.desktop" 1>& /dev/null
-    echo "Opening ${bold}acmanager://${reset} links will only work if Content Manager/Assetto Corsa is not open already."
+    echo "Opening ${BOLD}acmanager://${RESET} links will only work if Content Manager/Assetto Corsa is not open already."
   else
     echo "Assetto Corsa does not have a .desktop shortcut, URI links to CM will not work."
   fi
-  echo "When starting Content Manager, set the root Assetto Corsa folder to ${bold}Z:$AC_COMMON${reset}"
+  echo "When starting Content Manager, set the root Assetto Corsa folder to ${BOLD}Z:$AC_COMMON${RESET}"
 }
 
 function check-csp {
@@ -564,11 +564,11 @@ function install-dxvk {
 function check-generated-files {
   if [ ! -d "$AC_COMPATDATA/pfx/drive_c/Program Files (x86)/Steam/config" ]; then
     echo "\
-${bold}Before proceeding, please do the following to generate the wineprefix:
+${BOLD}Before proceeding, please do the following to generate the wineprefix:
  1. Launch Assetto Corsa with Proton-GE $GE_VERSION
  2. Wait until Assetto Corsa launches (it takes a while)
  3. Exit Assetto Corsa
-Then start the script again, and skip the step relating to deleting the wineprefix.${reset}"
+Then start the script again, and skip the step relating to deleting the wineprefix.${RESET}"
     exit 1
   else
     return 1
@@ -589,4 +589,4 @@ echo
 for func in "${OPTIONAL_STEPS[@]}"; do
   $func && echo
 done
-echo "${bold}All done!${reset}"
+echo "${BOLD}All done!${RESET}"
