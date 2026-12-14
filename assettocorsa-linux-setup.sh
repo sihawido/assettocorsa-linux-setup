@@ -512,25 +512,22 @@ check-csp() {
 }
 
 install-csp() {
-  local reg_dwrite="$(echo "$(cat "$AC_COMPATDATA/pfx/user.reg")" | grep "dwrite")"
-  if [[ $reg_dwrite == "" ]]; then
-    echo "Adding DLL override 'dwrite'..."
-    run sed '/\"\*d3d11"="native\"/a \"dwrite"="native,builtin\"' "$AC_COMPATDATA/pfx/user.reg" -i
-  else
-    echo "DLL override 'dwrite' already exists."
-  fi
-
   echo "Downloading CSP..."
   run wget -q "https://acstuff.club/patch/?get=$CSP_VERSION" -P "temp/"
   echo "Installing CSP..."
-
   # For some reason the downloaded file name is weird so we have to rename it
   run mv -f "temp/index.html?get=$CSP_VERSION" "temp/lights-patch-v$CSP_VERSION.zip"
   run unzip -qo "temp/lights-patch-v$CSP_VERSION.zip" -d "temp/"
   run rm "temp/lights-patch-v$CSP_VERSION.zip"
   run cp -r "temp/." "$AC_COMMON"
   run rm -rf "temp/"
+}
 
+apply-csp-fixes() {
+  ask "Apply fixes for CSP?" || return 0
+  echo "Adding override for dwrite.dll..."
+  local cmd='wine reg add "HKEY_CURRENT_USER\Software\Wine\DllOverrides" /v "dwrite" /d "native,builtin" /f'
+  run protontricks -c "$cmd" 244210
   echo "Installing fonts required for CSP... (this might take a while)"
   # Add the STEAM_DIR environment variable to the protontricks command so that it can find the Steam installation path.
   export STEAM_DIR="$STEAM_DIR"
@@ -589,6 +586,7 @@ OPTIONAL_STEPS=(
   check-generated-files
   check-content-manager
   check-csp
+  apply-csp-fixes
   check-csp-config
   check-dxvk
 )
