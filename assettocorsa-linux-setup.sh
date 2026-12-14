@@ -298,17 +298,17 @@ AC_COMPATDATA="$STEAMAPPS/compatdata/244210"
 
 # Checking for potential disk issues
 check-disk() {
-  local dev_path="$(findmnt -no SOURCE --target "$AC_COMPATDATA")"
+  local dev_path
+  dev_path="$(findmnt -no SOURCE --target "$AC_COMPATDATA")"
   dev_path="${dev_path%\[/home\]}"
-  local filesystem_type="$(lsblk -no fstype "$dev_path")"
-  if [[ "$filesystem_type" == "ntfs" ]]; then
+  local filesystem_type
+  filesystem_type="$(lsblk -no fstype "$dev_path")"
+  [[ "$filesystem_type" == "ntfs" ]] &&
     echo "${YELLOW}Assetto Corsa is installed on a NTFS partition. This will cause issues.${RESET}"
-  fi
-  local available_space=($(df -P "$AC_COMPATDATA" | tail -1))
-  available_space="${available_space[3]}"
-  if (( available_space < 1000000 )); then
+  local free_space
+  free_space="$(df -P "$AC_COMPATDATA" | tail -1 | awk '{print $3}')"
+  (( free_space < 1000000 )) &&
     echo "${YELLOW}The disk that Assetto Corsa is installed on has less than 1GB of free space.${RESET}"
-  fi
 }
 check-disk
 
