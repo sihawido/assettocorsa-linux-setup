@@ -65,19 +65,21 @@ ${YELLOW}If this is an issue, please report it on Github.${RESET}
   fi
 }
 
-# Returns the executable for given string, supports aliases.
+# Given a command name, prints either what its aliased to, or the path to the
+# executable.
 getbin() {
-  local cmd="$1"
-  if ! declare -p BASH_ALIASES > /dev/null; then
-    declare -A BASH_ALIASES=()
+  local name="$1"
+  declare -p BASH_ALIASES > /dev/null || declare -A BASH_ALIASES=()
+  local first_alias="${BASH_ALIASES[$1]-}"
+  if [[ -n "$first_alias" ]]; then
+    echo "$first_alias"
+    return
   fi
-  local cmd_alias="${BASH_ALIASES[$1]-}"
-  local cmd_which="$(which $cmd 2> /dev/null)"
-  local cmd_which_status="$?"
-  if [[ "$cmd_alias" != "" ]]; then
-    echo "$cmd_alias"
-  elif [[ "$cmd_which_status" == "0" ]] && [[ "$cmd_which" != ""  ]]; then
-    echo "$cmd_which"
+  local path_to_bin
+  path_to_bin="$(which "$name" 2> /dev/null)"
+  local status="$?"
+  if [[ "$status" == "0" && -n "$path_to_bin" ]]; then
+    echo "$path_to_bin"
   else
     return 1
   fi
@@ -119,7 +121,7 @@ check-deps() {
   distro_id="$(get-os-release-var "ID")"
   distro_name="$(get-os-release-var "NAME")"
   distro_id_like="$(get-os-release-var "ID_LIKE")"
-  [[ ! -z "$distro_id_like" ]] && distro_id="$distro_id_like"
+  [[ -n "$distro_id_like" ]] && distro_id="$distro_id_like"
 
   distro-in() { is-in-array "$distro_id" "$@"; }
 
