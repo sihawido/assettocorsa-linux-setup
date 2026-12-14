@@ -252,11 +252,12 @@ AC_DESKTOP="$HOME/.local/share/applications/Assetto Corsa.desktop"
 # Getting path to Assetto Corsa
 ac-path-prompt() {
   echo "Enter path to ${BOLD}steamapps/common/assettocorsa${RESET}:"
-  while :; do
-    read -ei "$PWD/" path &&
-    # Converting '~/directory/' to '/home/user/directory'
-    local path="$(echo "${path%"/"}" | sed "s|\~\/|$HOME\/|g")"
-    if [[ -d "$path" ]] && [[ $(basename "$path") == "assettocorsa" ]]; then
+  local path
+  while true; do
+    read -rei "$PWD/" path
+    path="${path%"/"}" # removing the trailing slash
+    path="${path/#\~/$HOME}" # expanding ~ to /home/user
+    if [[ -d "$path" && $(basename "$path") == "assettocorsa" ]]; then
       AC_COMMON="$path"
       break
     else
@@ -265,6 +266,7 @@ ac-path-prompt() {
     history -s "$path"
   done
 }
+
 # Getting path from libraryfolders.vdf config
 if [ -f "$STEAM_LIBRARY_VDF" ]; then
   # Getting from Steam library paths
