@@ -33,7 +33,7 @@ YELLOW=$'\e[33m'
 hyperlink() {
   local text="$1"
   local link="$2"
-  printf "\e]8;;${link}\e\\${text}\e]8;;\e\\"
+  printf '\e]8;;%s\e\\%s\e]8;;\e\\\n' "$link" "$text"
 }
 
 # Provides a yes/no prompt.
@@ -50,8 +50,8 @@ ask() {
 # Executes given command, exits with an error if the command fails.
 run() {
   output="$("$@" 2>&1)"
-  status=$?
-  if [[ $status != "0" ]]; then
+  status="$?"
+  if [[ "$status" != "0" ]]; then
     line=($(caller))
     echo "
 ${RED}Encountered an error while running '$@' at line $line:${RESET}
@@ -92,7 +92,7 @@ is-set() {
 
 get-os-release-var() {
   local name="$1"
-  run bash -c "source /etc/os-release; echo \"\$$name\""
+  bash -c "source /etc/os-release && echo \"\$$name\""
 }
 
 check-deps() {
@@ -108,9 +108,10 @@ check-deps() {
   local supported_void=("void")
   local supported_crux=("crux")
   # Getting info about user's distro
-  local distro_id="$(get-os-release-var ID)"
-  local distro_name="$(get-os-release-var NAME)"
-  local distro_id_like="$(get-os-release-var ID_LIKE)"
+  local distro_id distro_name distro_id_like
+  distro_id="$(get-os-release-var "ID")"
+  distro_name="$(get-os-release-var "NAME")"
+  distro_id_like="$(get-os-release-var "ID_LIKE")"
   if [[ "$distro_id_like" != "" ]]; then
     distro_id="$distro_id_like"
   fi
@@ -142,7 +143,7 @@ check-deps() {
     pm_install="prt-get depinst"
   else
     echo "\
-$NAME is not currently supported.
+$distro_name is not currently supported.
 You can open an issue on $(hyperlink "Github" "$REPO_LINK/issues") \
 with your system details to add it as supported."
     exit 1
