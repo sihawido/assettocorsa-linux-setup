@@ -81,13 +81,19 @@ getbin() {
   fi
 }
 
-# Retruns 0 if the given variable is set, otherwise returns 1.
 is-set() {
-  varname="$1"
-  if [[ -z "${!varname+x}" ]]; then
-    return 1
-  fi
+  local var_name="$1"
+  [[ -z "${!var_name+x}" ]] && return 1
   return 0
+}
+
+is-in-array() {
+  local arg="$1"
+  shift
+  for item; do
+    [[ "$arg" == "$item" ]] && return 0
+  done
+  return 1
 }
 
 get-os-release-var() {
@@ -96,9 +102,8 @@ get-os-release-var() {
 }
 
 check-deps() {
-  # Defining dependencies
   local deps=("wget" "tar" "unzip" "glib2" "winetricks" "protontricks")
-  # Defining supported distros
+
   local supported_debian=("debian" "ubuntu" "linuxmint" "pop" "zorin" "neon")
   local supported_fedora=("fedora" "nobara" "ultramarine")
   local supported_arch=("arch" "endeavouros" "steamos" "cachyos" "artix")
@@ -107,27 +112,27 @@ check-deps() {
   local supported_gentoo=("gentoo")
   local supported_void=("void")
   local supported_crux=("crux")
-  # Getting info about user's distro
+
   local distro_id distro_name distro_id_like
   distro_id="$(get-os-release-var "ID")"
   distro_name="$(get-os-release-var "NAME")"
   distro_id_like="$(get-os-release-var "ID_LIKE")"
-  if [[ "$distro_id_like" != "" ]]; then
-    distro_id="$distro_id_like"
-  fi
-  # Matching user's distro to supported distros
-  if [[ ${supported_fedora[*]} =~ "$distro_id" ]]; then
-    pm_install="dnf install"
-  elif [[ ${supported_debian[*]} =~ "$distro_id" ]]; then
+  [[ ! -z "$distro_id_like" ]] && distro_id="$distro_id_like"
+
+  distro-in() { is-in-array "$distro_id" "$@"; }
+
+  if distro-in "${supported_debian[@]}"; then
     pm_install="apt install"
-  elif [[ ${supported_arch[*]} =~ "$distro_id" ]]; then
+  elif distro-in "${supported_fedora[@]}"; then
+    pm_install="dnf install"
+  elif distro-in "${supported_arch[*]}"; then
     pm_install="pacman -S"
-  elif [[ ${supported_opensuse[*]} =~ "$distro_id" ]]; then
+  elif distro-in "${supported_opensuse[*]}"; then
     pm_install="zypper install"
-  elif [[ ${supported_slackware[*]} =~ "$distro_id" ]]; then
+  elif distro-in "${supported_slackware[*]}"; then
     pm_install="slackpkg install or sboinstall"
     deps=("wget" "tar" "infozip" "glib2" "protontricks")
-  elif [[ ${supported_gentoo[*]} =~ "$distro_id" ]]; then
+  elif distro-in "${supported_gentoo[*]}"; then
     pm_install="emerge"
     deps=(
       "net-misc/wget"
@@ -136,10 +141,10 @@ check-deps() {
       "dev-libs/glib2"
       "app-emulation/protontricks"
     )
-  elif [[ ${supported_void[*]} =~ "$distro_id" ]]; then
+  elif distro-in "${supported_void[*]}"; then
     deps=("wget" "tar" "unzip" "glib" "protontricks")
     pm_install="xbps-install -S"
-  elif [[ ${supported_crux[*]} =~ "$distro_id" ]]; then
+  elif distro-in "${supported_crux[*]}"; then
     pm_install="prt-get depinst"
   else
     echo "\
@@ -148,7 +153,7 @@ You can open an issue on $(hyperlink "Github" "$REPO_LINK/issues") \
 with your system details to add it as supported."
     exit 1
   fi
-  # Checking if dependencies are installed
+
   for package in "${deps[@]}"; do
     bin="$(basename "$package")"
     if [[ "$bin" == "glib2" ]] || [[ "$bin" == "glib" ]]; then
