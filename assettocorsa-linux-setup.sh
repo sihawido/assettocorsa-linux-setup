@@ -49,12 +49,14 @@ ask() {
 
 # Executes given command, exits with an error if the command fails.
 run() {
+  local output status
   output="$("$@" 2>&1)"
   status="$?"
   if [[ "$status" != "0" ]]; then
-    line=($(caller))
+    local line
+    line="$(caller | awk '{print $1}')"
     echo "
-${RED}Encountered an error while running '$@' at line $line:${RESET}
+${RED}Encountered an error while running '$*' at line $line:${RESET}
 $output
 
 ${YELLOW}If this is an issue, please report it on Github.${RESET}
