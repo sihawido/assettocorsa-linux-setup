@@ -1,17 +1,8 @@
 #! /usr/bin/env bash
 
-# Checks for unbound variables
-set -u
-
-# Checking for errors before executing
-bash -n "$0"
-status="$?"
-if [[ "$status" != "0" ]]; then
-  exit "$status"
-fi
-
-# Enables usage of aliases inside the script
-shopt -s expand_aliases
+set -u # Checks for unbound variables
+shopt -s expand_aliases # Enables usage of aliases inside the script
+bash -n "$0" || exit "$?" # Checks for errors before running
 
 # Preventing from running as root
 if [[ "$USER" == "root" ]]; then
@@ -22,7 +13,8 @@ fi
 # Constants
 GE_VERSION="9-20"
 CSP_VERSION="0.3.1"
-REPO_LINK="https://github.com/sihawido/assettocorsa-linux-setup"
+REPO_URL="https://github.com/sihawido/assettocorsa-linux-setup"
+ISSUES_URL="$REPO_URL/issues"
 
 # Text styles
 RESET=$'\e[0m'
@@ -30,17 +22,17 @@ BOLD=$'\e[1m'
 RED=$'\e[31m'
 YELLOW=$'\e[33m'
 
+# Embeds a url into some text.
 hyperlink() {
-  local text="$1"
-  local link="$2"
-  printf '\e]8;;%s\e\\%s\e]8;;\e\\\n' "$link" "$text"
+  local text="$1" url="$2"
+  printf '\e]8;;%s\e\\%s\e]8;;\e\\\n' "$url" "$text"
 }
 
 # Provides a yes/no prompt.
 ask() {
   while true; do
     read -rp "$* [y/n]: " yn
-    case $yn in
+    case "$yn" in
       [Yy]*) return 0 ;;
       [Nn]*) return 1 ;;
     esac
@@ -52,17 +44,17 @@ run() {
   local output status
   output="$("$@" 2>&1)"
   status="$?"
-  if [[ "$status" != "0" ]]; then
-    local line
-    line="$(caller | awk '{print $1}')"
-    echo "
+  [[ "$status" == "0" ]] &&
+    return
+  local line
+  line="$(caller | awk '{print $1}')"
+  echo "
 ${RED}Encountered an error while running '$*' at line $line:${RESET}
 $output
 
-${YELLOW}If this is an issue, please report it on Github.${RESET}
+${YELLOW}If this is an issue, please report it on $(hyperlinkg Github "$ISSUES_URL").${RESET}
 "
-    exit "$status"
-  fi
+  exit "$status"
 }
 
 # Given a command name, prints either what its aliased to, or the path to the
@@ -85,17 +77,12 @@ getbin() {
   fi
 }
 
-is-set() {
-  local var_name="$1"
-  [[ -z "${!var_name+x}" ]] && return 1
-  return 0
-}
-
 is-in-array() {
   local arg="$1"
   shift
   for item; do
-    [[ "$arg" == "$item" ]] && return 0
+    [[ "$arg" == "$item" ]] &&
+      return 0
   done
   return 1
 }
@@ -106,55 +93,47 @@ get-os-release-var() {
 }
 
 check-deps() {
-  local deps=("wget" "tar" "unzip" "glib2" "winetricks" "protontricks")
-
-  local supported_debian=("debian" "ubuntu" "linuxmint" "pop" "zorin" "neon")
-  local supported_fedora=("fedora" "nobara" "ultramarine")
-  local supported_arch=("arch" "endeavouros" "steamos" "cachyos" "artix")
-  local supported_opensuse=("opensuse-tumbleweed")
-  local supported_slackware=("slackware" "salix")
-  local supported_gentoo=("gentoo")
-  local supported_void=("void")
-  local supported_crux=("crux")
+  local deps=(wget tar unzip glib2 winetricks protontricks)
 
   local distro_id distro_name distro_id_like
-  distro_id="$(get-os-release-var "ID")"
-  distro_name="$(get-os-release-var "NAME")"
-  distro_id_like="$(get-os-release-var "ID_LIKE")"
-  [[ -n "$distro_id_like" ]] && distro_id="$distro_id_like"
+  distro_id="$(get-os-release-var ID)"
+  distro_name="$(get-os-release-var NAME)"
+  distro_id_like="$(get-os-release-var ID_LIKE)"
 
-  distro-in() { is-in-array "$distro_id" "$@"; }
+  distro-in() {
+    is-in-array "$distro_id" "$@" || is-in-array "$distro_id_like" "$@"
+  }
 
-  if distro-in "${supported_debian[@]}"; then
+  if distro-in debian ubuntu linuxmint pop zorin neon; then
     pm_install="apt install"
-  elif distro-in "${supported_fedora[@]}"; then
+  elif distro-in fedora nobara ultramarine; then
     pm_install="dnf install"
-  elif distro-in "${supported_arch[*]}"; then
+  elif distro-in arch endeavouros steamos cachyos artix; then
     pm_install="pacman -S"
-  elif distro-in "${supported_opensuse[*]}"; then
+  elif distro-in opensuse-tumbleweed; then
     pm_install="zypper install"
-  elif distro-in "${supported_slackware[*]}"; then
+  elif distro-in slackware salix; then
     pm_install="slackpkg install or sboinstall"
-    deps=("wget" "tar" "infozip" "glib2" "protontricks")
-  elif distro-in "${supported_gentoo[*]}"; then
+    deps=(wget tar infozip glib2 protontricks)
+  elif distro-in gentoo; then
     pm_install="emerge"
     deps=(
-      "net-misc/wget"
-      "app-arch/tar"
-      "app-arch/unzip"
-      "dev-libs/glib2"
-      "app-emulation/protontricks"
+      net-misc/wget
+      app-arch/tar
+      app-arch/unzip
+      dev-libs/glib2
+      app-emulation/protontricks
     )
-  elif distro-in "${supported_void[*]}"; then
-    deps=("wget" "tar" "unzip" "glib" "protontricks")
+  elif distro-in void; then
     pm_install="xbps-install -S"
-  elif distro-in "${supported_crux[*]}"; then
+    deps=(wget tar unzip glib protontricks)
+  elif distro-in crux; then
     pm_install="prt-get depinst"
   else
     echo "\
 $distro_name is not currently supported.
-You can open an issue on $(hyperlink "Github" "$REPO_LINK/issues") \
-with your system details to add it as supported."
+You can open an issue on $(hyperlink Github "$ISSUES_URL") with your system \
+details to add it as supported."
     exit 1
   fi
 
@@ -187,22 +166,16 @@ fi
 
 # Getting steam installation path
 NATIVE_STEAM_DIR="$HOME/.local/share/Steam"
-if [[ ! -d "$NATIVE_STEAM_DIR" ]]; then
-  out="$(readlink "$HOME/.steam/root")"
-  status="$?"
-  if [[ "$status" == "0" ]]; then
-    NATIVE_STEAM_DIR="$out"
-  fi
-fi
-
 FLATPAK_STEAM_DIR="$HOME/.var/app/com.valvesoftware.Steam/data/Steam"
-
-# Support for Snap installation of Steam
-# User data in snap is generally in 'common', but we check the requested 'current' symlink as well
 SNAP_STEAM_DIR="$HOME/snap/steam/common/.local/share/Steam"
-if [[ ! -d "$SNAP_STEAM_DIR" ]] && [[ -d "$HOME/snap/steam/current/.local/share/Steam" ]]; then
-  SNAP_STEAM_DIR="$HOME/snap/steam/current/.local/share/Steam"
-fi
+
+[[ ! -d "$NATIVE_STEAM_DIR" ]] &&
+  resolved="$(realpath "$HOME/.steam/root" 2> /dev/null)" &&
+    NATIVE_STEAM_DIR="$resolved"
+
+[[ ! -d "$SNAP_STEAM_DIR" ]] &&
+  resolved="$(realpath "$HOME/snap/steam/current/.local/share/Steam" 2> /dev/null)" &&
+    SNAP_STEAM_DIR="$resolved"
 
 STEAM_INSTALL="?"
 AVAILABLE_INSTALLS=()
@@ -216,13 +189,13 @@ if [[ ${#AVAILABLE_INSTALLS[@]} -gt 1 ]]; then
   PS3="Select which installation of Steam to use: "
   select installation_method in "${AVAILABLE_INSTALLS[@]}"; do
     # Converting to lowercase and getting the first word
-    installation_method="$(echo ${installation_method,,} | awk '{print $1;}')"
+    installation_method="$(echo "${installation_method,,}" | awk '{print $1}')"
     STEAM_INSTALL="$installation_method"
     break
   done
 elif [[ ${#AVAILABLE_INSTALLS[@]} -eq 1 ]]; then
   echo "${AVAILABLE_INSTALLS[0]} installation of Steam found."
-  STEAM_INSTALL="$(echo ${AVAILABLE_INSTALLS[0],,} | awk '{print $1;}')"
+  STEAM_INSTALL="$(echo "${AVAILABLE_INSTALLS[0],,}" | awk '{print $1}')"
 else
   echo "Steam installation not found."
   exit 1
@@ -245,7 +218,6 @@ fi
 # Setting paths dependent on STEAM_DIR
 AC_COMMON="$STEAM_DIR/steamapps/common/assettocorsa"
 COMPAT_TOOLS_DIR="$STEAM_DIR/compatibilitytools.d"
-STEAM_LIBRARY_VDF="$STEAM_DIR/steamapps/libraryfolders.vdf"
 # Setting universal paths
 AC_DESKTOP="$HOME/.local/share/applications/Assetto Corsa.desktop"
 
@@ -267,10 +239,11 @@ ac-path-prompt() {
   done
 }
 
+LIBRARYFOLDERS_FILE="$STEAM_DIR/steamapps/libraryfolders.vdf"
 # Getting path from libraryfolders.vdf config
-if [ -f "$STEAM_LIBRARY_VDF" ]; then
+if [[ -f "$LIBRARYFOLDERS_FILE" ]]; then
   # Getting from Steam library paths
-  path_list=$(grep 'path' "$STEAM_LIBRARY_VDF" | awk -F'"' '{print $4}')
+  path_list=$(grep 'path' "$LIBRARYFOLDERS_FILE" | awk -F'"' '{print $4}')
   for path in $path_list; do
     path="${path}/steamapps/common/assettocorsa"
     if [[ -d "$path" ]]; then
@@ -278,17 +251,13 @@ if [ -f "$STEAM_LIBRARY_VDF" ]; then
       break
     fi
   done
-else
-  echo "No steam library file found at: '$STEAM_LIBRARY_VDF'."
 fi
 
 if [[ -d "$AC_COMMON" ]]; then
   echo "Found ${BOLD}$AC_COMMON${RESET}"
-  if ! ask "Is that the right installation?"; then
-    ac-path-prompt
-  fi
+  ask "Is that the right installation?" || ac-path-prompt
 else
-  echo "Could not find Assetto Corsa in the default path."
+  echo "Could not find Assetto Corsa."
   ac-path-prompt
 fi
 
@@ -313,10 +282,9 @@ check-disk() {
 check-disk
 
 # Checking if Assetto Corsa is running
-ac_pid="$(pgrep "AssettoCorsa.ex")"
-if [[ "$ac_pid" != "" ]]; then
+if pgrep "AssettoCorsa.ex" &> /dev/null; then
   if ask "Assetto Corsa is running. Stop Assetto Corsa to proceed?"; then
-    kill "$ac_pid"
+    pkill "AssettoCorsa.ex"
   else
     exit 1
   fi
@@ -329,9 +297,8 @@ check-start-menu-shortcut() {
   local link_file="$AC_COMPATDATA/pfx/drive_c/users/steamuser/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Content Manager.lnk"
   if [[ -f "$link_file" ]]; then
     echo "Start Menu Shortcut for Content Manager found. This might be causing crashes on start-up."
-    if ask "Delete the shortcut?"; then
-      run rm "$link_file"
-    fi
+    ask "Delete the shortcut?" && run rm "$link_file"
+    return 0
   else
     return 1
   fi
@@ -340,25 +307,21 @@ check-start-menu-shortcut() {
 # Checking if ProtonGE is installed
 check-proton() {
   local ProtonGE="ProtonGE $GE_VERSION"
-  printf "$ProtonGE is the latest tested version that works."
-  echo " Using any other version may not work."
-  if [[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]]; then
-    local string="Reinstall $ProtonGE?"
-  else
-    local string="Install $ProtonGE?"
-  fi
-  if ask "$string"; then
-    install-proton
-  fi
+  local verb
+  [[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]] &&
+    verb="Reinstall" || verb="Install"
+  echo "$ProtonGE is the latest tested version that works. Other versions may cause issues."
+  ask "$verb $ProtonGE?" && install-proton
+  return 0
 }
 
 install-proton() {
-  local ge_repo_link="https://github.com/GloriousEggroll/proton-ge-custom"
-  local ge_download_link="$ge_repo_link/releases/download"
-  local ge_download_link="$ge_download_link/GE-Proton$GE_VERSION/GE-Proton$GE_VERSION.tar.gz"
+  local repo_url="https://github.com/GloriousEggroll/proton-ge-custom"
+  local download_url="$repo_url/releases/download"
+  download_url="$download_url/GE-Proton$GE_VERSION/GE-Proton$GE_VERSION.tar.gz"
   # Downloading
   echo "Downloading $ProtonGE..."
-  run wget -q "$ge_download_link" -P "temp/"
+  run wget -q "$download_url" -P "temp/"
   # Removing previous install
   if [[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]]; then
     echo "Removing previous installation of $ProtonGE..."
@@ -379,11 +342,11 @@ install-proton() {
 
 # Asking whether to delete wineprefix
 check-wineprefix() {
-  if [ -d "$AC_COMPATDATA/pfx" ]; then
+  if [[ -d "$AC_COMPATDATA/pfx" ]]; then
     echo "Found existing Wineprefix. Deleting it may solve AC not launching/crashing."
-    if ask "Delete existing Wineprefix and Content Manager? (preserves configs, presets and mods)"; then
-      delete-wineprefix
-    fi
+    local prompt="Delete existing Wineprefix and Content Manager? (preserves configs, presets and mods)"
+    ask "$prompt" && delete-wineprefix
+    return 0
   else
     return 1
   fi
@@ -431,40 +394,34 @@ delete-wineprefix() {
     copied+=1
   fi
   # Deleting the saved configs
-  if [[ -d "ac_configs/" ]] && (( $copied == 2 )); then
+  [[ -d "ac_configs/" && "$copied" == "2" ]] &&
     run rm -r "ac_configs/"
-  fi
   # Deleting Content Manager
   local ac_exe="$AC_COMMON/AssettoCorsa.exe"
   local ac_original_exe="$AC_COMMON/AssettoCorsa_original.exe"
-  if [[ -f "$ac_original_exe" ]]; then
-    echo "Deleting Content Manager..."
-    run rm "$ac_exe"
-    run mv "$ac_original_exe" "$ac_exe"
-  fi
+  [[ ! -f "$ac_original_exe" ]] &&
+    return
+  echo "Deleting Content Manager..."
+  run rm "$ac_exe"
+  run mv "$ac_original_exe" "$ac_exe"
 }
 
 # Checking if Content Manager is installed
 check-content-manager() {
-  if [[ -f "$AC_COMMON/AssettoCorsa_original.exe" ]]; then
-    local string="Reinstall Content Manager?"
-  else
-    local string="Install Content Manager?"
-  fi
-  if ask "$string"; then
-    install-content-manager
-  fi
+  local verb
+  [[ -f "$AC_COMMON/AssettoCorsa_original.exe" ]] &&
+    verb="Reinstall" || verb="Install"
+  ask "$verb Content Manager?" && install-content-manager
+  return 0
 }
 
 install-content-manager() {
   echo "Installing Content Manager..."
   run wget -q "https://acstuff.club/app/latest.zip" -P "temp/"
   run unzip -q "temp/latest.zip" -d "temp/"
-  if [[ -e "$AC_COMMON/AssettoCorsa.exe" ]] \
-     && [[ ! -e "$AC_COMMON/AssettoCorsa_original.exe" ]]
-  then
-    run mv -n "$AC_COMMON/AssettoCorsa.exe" "$AC_COMMON/AssettoCorsa_original.exe"
-  fi
+  [[ -e "$AC_COMMON/AssettoCorsa.exe" ]] &&
+    [[ ! -e "$AC_COMMON/AssettoCorsa_original.exe" ]] &&
+      run mv -n "$AC_COMMON/AssettoCorsa.exe" "$AC_COMMON/AssettoCorsa_original.exe"
   run rm "temp/latest.zip"
   run cp -r "temp/"* "$AC_COMMON/"
   run rm -rf "temp/"
@@ -501,20 +458,17 @@ install-content-manager() {
 }
 
 check-csp() {
-  local current_CSP_version=""
+  local current_csp_version=""
   local data_manifest_file="$AC_COMMON/extension/config/data_manifest.ini"
   if [[ -f "$data_manifest_file" ]]; then
-    current_CSP_version="$(cat "$data_manifest_file" | grep "SHADERS_PATCH=" | sed 's/SHADERS_PATCH=//g')"
+    current_csp_version="$(grep "SHADERS_PATCH=" "$data_manifest_file")"
+    current_csp_version="${current_csp_version#"SHADERS_PATCH="}"
   fi
-
-  if [[ $current_CSP_version == "$CSP_VERSION" ]]; then
-    local string="Reinstall CSP v$CSP_VERSION?"
-  else
-    local string="Install CSP (Custom Shaders Patch) v$CSP_VERSION?"
-  fi
-  if ask "$string"; then
-    install-csp
-  fi
+  local verb
+  [[ "$current_csp_version" == "$CSP_VERSION" ]] &&
+    verb="Reinstall" || verb="Install"
+  ask "$verb Custom Shaders Patch v$CSP_VERSION?" && install-csp
+  return 0
 }
 
 install-csp() {
@@ -542,37 +496,23 @@ apply-csp-fixes() {
 
 check-csp-config() {
   local cfg_file="$AC_COMMON/extension/config/data_alt_mapping.ini"
-  if [[ ! -f "$cfg_file" ]]; then
+  grep "\[NAMES_WINE\]" "$cfg_file" &> /dev/null ||
     return
+  local prompt="Resolve some input mapping issues? (Only do this step if you have issues mapping your inputs)"
+  if ask "$prompt"; then
+    run sed '/\[NAMES_WINE\]/,$d' "$cfg_file" -i
   fi
-  local cfg_contents="$(cat "$cfg_file")"
-  local NAMES_WINE_section="$(echo "$cfg_contents" | grep "\[NAMES_WINE\]")"
-  if [[ "$NAMES_WINE_section" == "" ]]; then
-    return
-  fi
-  echo "Resolve some input mapping issues?"
-  if ask "(Only do this step if you have issues mapping your inputs)"; then
-    fix-csp-config
-  fi
-}
-
-fix-csp-config() {
-  run sed '/\[NAMES_WINE\]/,$d' "$cfg_file" -i
 }
 
 check-dxvk() {
   if ask "Install DXVK? (can improve performance in some cases)"; then
-    install-dxvk
+    echo "Installing DXVK..."
+    run protontricks --no-background-wineserver 244210 dxvk
   fi
 }
 
-install-dxvk() {
-  echo "Installing DXVK..."
-  run protontricks --no-background-wineserver 244210 dxvk
-}
-
 check-generated-files() {
-  if [ ! -d "$AC_COMPATDATA/pfx/drive_c/Program Files (x86)/Steam/config" ]; then
+  if [[ ! -d "$AC_COMPATDATA/pfx/drive_c/Program Files (x86)/Steam/config" ]]; then
     echo "\
 ${BOLD}Before proceeding, please do the following to generate the wineprefix:
  1. Launch Assetto Corsa with Proton-GE $GE_VERSION
