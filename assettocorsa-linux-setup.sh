@@ -261,21 +261,17 @@ fi
 STEAMAPPS="${AC_COMMON%"/common/assettocorsa"}"
 AC_COMPATDATA="$STEAMAPPS/compatdata/244210"
 
-# Checking for potential disk issues
-check-disk() {
-  local dev_path
-  dev_path="$(findmnt -no SOURCE --target "$AC_COMPATDATA")"
-  dev_path="${dev_path%\[/home\]}"
-  local filesystem_type
-  filesystem_type="$(lsblk -no fstype "$dev_path")"
-  [[ "$filesystem_type" == "ntfs" ]] &&
-    echo "${YELLOW}Assetto Corsa is installed on a NTFS partition. This will cause issues.${RESET}"
-  local free_space
-  free_space="$(df -P "$AC_COMPATDATA" | tail -1 | awk '{print $3}')"
-  (( free_space < 1000000 )) &&
-    echo "${YELLOW}The disk that Assetto Corsa is installed on has less than 1GB of free space.${RESET}"
-}
-check-disk
+# Warning about assetto being installed on an ntfs partition
+INSTALLED_ON="$(findmnt -no SOURCE --target "$AC_COMPATDATA")"
+INSTALLED_ON="${INSTALLED_ON%\[/home\]}"
+FS_TYPE="$(lsblk -no fstype "$INSTALLED_ON")"
+[[ "$FS_TYPE" == "ntfs" ]] &&
+  echo "${YELLOW}Assetto Corsa is installed on a NTFS partition. This will cause issues.${RESET}"
+
+# Warning about low available space on the partition
+FREE_SPACE="$(df -P "$AC_COMPATDATA" | tail -1 | awk '{print $3}')"
+(( FREE_SPACE < 1000000 )) &&
+  echo "${YELLOW}The partition Assetto Corsa is installed on has less than 1GB of free space.${RESET}"
 
 # Checking if Assetto Corsa is running
 if pgrep "AssettoCorsa.ex" &> /dev/null; then
