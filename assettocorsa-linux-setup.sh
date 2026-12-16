@@ -92,66 +92,62 @@ get-os-release-var() {
   bash -c "source /etc/os-release && echo \"\$$name\""
 }
 
-check-deps() {
-  local deps=(wget tar unzip glib2 winetricks protontricks)
+DISTRO_NAME="$(get-os-release-var NAME)"
+DISTRO_ID="$(get-os-release-var ID)"
+DISTRO_ID_LIKE="$(get-os-release-var ID_LIKE)"
 
-  local distro_id distro_name distro_id_like
-  distro_id="$(get-os-release-var ID)"
-  distro_name="$(get-os-release-var NAME)"
-  distro_id_like="$(get-os-release-var ID_LIKE)"
+distro-in() {
+  is-in-array "$DISTRO_ID" "$@" || is-in-array "$DISTRO_ID_LIKE" "$@"
+}
 
-  distro-in() {
-    is-in-array "$distro_id" "$@" || is-in-array "$distro_id_like" "$@"
-  }
-
-  if distro-in debian ubuntu linuxmint pop zorin neon; then
-    pm_install="apt install"
-  elif distro-in fedora nobara ultramarine; then
-    pm_install="dnf install"
-  elif distro-in arch endeavouros steamos cachyos artix; then
-    pm_install="pacman -S"
-  elif distro-in opensuse-tumbleweed; then
-    pm_install="zypper install"
-  elif distro-in slackware salix; then
-    pm_install="slackpkg install or sboinstall"
-    deps=(wget tar infozip glib2 protontricks)
-  elif distro-in gentoo; then
-    pm_install="emerge"
-    deps=(
-      net-misc/wget
-      app-arch/tar
-      app-arch/unzip
-      dev-libs/glib2
-      app-emulation/protontricks
-    )
-  elif distro-in void; then
-    pm_install="xbps-install -S"
-    deps=(wget tar unzip glib protontricks)
-  elif distro-in crux; then
-    pm_install="prt-get depinst"
-  else
-    echo "\
-$distro_name is not currently supported.
+# Getting the distro-specific install command and names of dependencies
+DEPS=(wget tar unzip glib2 winetricks protontricks)
+if distro-in debian ubuntu linuxmint pop zorin neon; then
+  INSTALL_CMD="apt install"
+elif distro-in fedora nobara ultramarine; then
+  INSTALL_CMD="dnf install"
+elif distro-in arch endeavouros steamos cachyos artix; then
+  INSTALL_CMD="pacman -S"
+elif distro-in opensuse-tumbleweed; then
+  INSTALL_CMD="zypper install"
+elif distro-in slackware salix; then
+  INSTALL_CMD="slackpkg install or sboinstall"
+  DEPS=(wget tar infozip glib2 protontricks)
+elif distro-in gentoo; then
+  INSTALL_CMD="emerge"
+  DEPS=(
+    net-misc/wget
+    app-arch/tar
+    app-arch/unzip
+    dev-libs/glib2
+    app-emulation/protontricks
+  )
+elif distro-in void; then
+  INSTALL_CMD="xbps-install -S"
+  DEPS=(wget tar unzip glib protontricks)
+elif distro-in crux; then
+  INSTALL_CMD="prt-get depinst"
+else
+  echo "\
+$DISTRO_NAME is not currently supported.
 You can open an issue on $(hyperlink Github "$ISSUES_URL") with your system \
 details to add it as supported."
+  exit 1
+fi
+
+# Ensuring the packages this script relies on are installed
+for package in "${DEPS[@]}"; do
+  bin="$(basename "$package")"
+  if [[ "$bin" == "glib2" ]] || [[ "$bin" == "glib" ]]; then
+    bin="gio"
+  elif [[ "$bin" == "infozip" ]]; then
+    bin="unzip"
+  fi
+  if ! getbin "$bin" > /dev/null; then
+    echo "$bin is not installed, run ${BOLD}sudo $INSTALL_CMD $package${RESET} to install."
     exit 1
   fi
-
-  for package in "${deps[@]}"; do
-    bin="$(basename "$package")"
-    if [[ "$bin" == "glib2" ]] || [[ "$bin" == "glib" ]]; then
-      bin="gio"
-    elif [[ "$bin" == "infozip" ]]; then
-      bin="unzip"
-    fi
-    if ! getbin "$bin" > /dev/null; then
-      install_command="${BOLD}sudo $pm_install $package${RESET}"
-      echo "$bin is not installed, run $install_command to install."
-      exit 1
-    fi
-  done
-}
-check-deps
+done
 
 # Checking temp dir
 if [[ -e "temp/" ]]; then
