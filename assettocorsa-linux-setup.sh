@@ -12,7 +12,9 @@ fi
 
 # Constants
 GE_VERSION="9-20"
+PROTON_NAME="ProtonGE $GE_VERSION"
 CSP_VERSION="0.3.1"
+
 REPO_URL="https://github.com/sihawido/assettocorsa-linux-setup"
 ISSUES_URL="$REPO_URL/issues"
 
@@ -282,67 +284,50 @@ if pgrep "AssettoCorsa.ex" &> /dev/null; then
   fi
 fi
 
-# Optional steps:
+echo
+
+# Asks the user a yes/no question using the given prompt and then runs the
+# given command if the user selects "yes".
+ask-to-run() {
+  local prompt="$1"
+  shift
+  ask "$prompt" && "$@"
+  echo
+}
 
 # Asking whether to delete start menu shortcut which might cause content manager to crash
-check-start-menu-shortcut() {
-  local link_file="$AC_COMPATDATA/pfx/drive_c/users/steamuser/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Content Manager.lnk"
-  if [[ -f "$link_file" ]]; then
-    echo "Start Menu Shortcut for Content Manager found. This might be causing crashes on start-up."
-    ask "Delete the shortcut?" && run rm "$link_file"
-    return 0
-  else
-    return 1
-  fi
-}
+CM_START_MENU_LNK="$AC_COMPATDATA/pfx/drive_c/users/steamuser/AppData/Roaming\
+/Microsoft/Windows/Start Menu/Programs/Content Manager.lnk"
+if [[ -f "$CM_START_MENU_LNK" ]]; then
+  echo "Start Menu Shortcut for Content Manager found. This can cause crashes on launch."
+  ask-to-run "Delete the shortcut?" run rm "$CM_START_MENU_LNK"
+fi
 
-# Checking if ProtonGE is installed
-check-proton() {
-  local ProtonGE="ProtonGE $GE_VERSION"
-  local verb
-  [[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]] &&
-    verb="Reinstall" || verb="Install"
-  echo "$ProtonGE is the latest tested version that works. Other versions may cause issues."
-  ask "$verb $ProtonGE?" && install-proton
-  return 0
-}
-
-install-proton() {
-  local repo_url="https://github.com/GloriousEggroll/proton-ge-custom"
-  local download_url="$repo_url/releases/download"
-  download_url="$download_url/GE-Proton$GE_VERSION/GE-Proton$GE_VERSION.tar.gz"
-  # Downloading
-  echo "Downloading $ProtonGE..."
+install-proton-ge() {
+  local download_url="https://github.com/GloriousEggroll/proton-ge-custom\
+/releases/download/GE-Proton$GE_VERSION/GE-Proton$GE_VERSION.tar.gz"
+  echo "Downloading $PROTON_NAME..."
   run wget -q "$download_url" -P "temp/"
-  # Removing previous install
   if [[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]]; then
-    echo "Removing previous installation of $ProtonGE..."
+    echo "Removing previous installation of $PROTON_NAME..."
     run rm -rf "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION"
   fi
-  # Extracting
-  echo "Installing $ProtonGE..."
+  echo "Installing $PROTON_NAME..."
   run mkdir -p "$COMPAT_TOOLS_DIR"
   run tar -xzf "temp/GE-Proton$GE_VERSION.tar.gz" -C "temp/"
   run cp -rfa "temp/GE-Proton$GE_VERSION" "$COMPAT_TOOLS_DIR"
   run rm -rf "temp/"
-  echo "${BOLD}To enable ProtonGE for Assetto Corsa:
- 1. Restart Steam
- 2. Go to Assetto Corsa > Properties > Compatability
+  echo "${BOLD}To enable $PROTON_NAME for Assetto Corsa:
+ 1. Restart Steam.
+ 2. Go to Assetto Corsa > Properties > Compatability.
  3. Turn on 'Force the use of a specific Steam Play compatability tool'
- 4. From the drop-down, select $ProtonGE.${RESET}"
+ 4. From the drop-down, select GE-Proton$GE_VERSION.${RESET}"
 }
 
-# Asking whether to delete wineprefix
-check-wineprefix() {
-  if [[ -d "$AC_COMPATDATA/pfx" ]]; then
-    echo "Found existing Wineprefix. Deleting it may solve AC not launching/crashing."
-    local prompt="Delete existing Wineprefix and Content Manager? (preserves configs, presets and mods)"
-    ask "$prompt" && delete-wineprefix
-    return 0
-  else
-    return 1
-  fi
-}
+[[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]] &&
+  verb="Reinstall" || verb="Install"
+echo "$PROTON_NAME is the latest tested version that works. Other versions may cause issues."
+ask-to-run "$verb $PROTON_NAME??" install-proton-ge
 
 delete-wineprefix() {
   # asking whether to get rid of previous configs
@@ -368,7 +353,7 @@ delete-wineprefix() {
   fi
   # Deleting Wineprefix
   if [[ -d "$AC_COMPATDATA/pfx" ]]; then
-    echo "Deleting Wineprefix..."
+    echo "Deleting wineprefix..."
     run rm -rf "$AC_COMPATDATA"
   fi
   # Copying back the saved configs
@@ -398,14 +383,22 @@ delete-wineprefix() {
   run mv "$ac_original_exe" "$ac_exe"
 }
 
-# Checking if Content Manager is installed
-check-content-manager() {
-  local verb
-  [[ -f "$AC_COMMON/AssettoCorsa_original.exe" ]] &&
-    verb="Reinstall" || verb="Install"
-  ask "$verb Content Manager?" && install-content-manager
-  return 0
-}
+# Asking whether to delete wineprefix
+if [[ -d "$AC_COMPATDATA/pfx" ]]; then
+  echo "Found existing wineprefix. Deleting it may solve AC not launching/crashing."
+  ask-to-run "Delete the wineprefix and Content Manager? (preserves configs, \
+presets and mods)" delete-wineprefix
+fi
+
+if [[ ! -d "$AC_COMPATDATA/pfx/drive_c/Program Files (x86)/Steam/config" ]]; then
+  echo "\
+${BOLD}Before proceeding, please do the following to generate the wineprefix:
+ 1. Launch Assetto Corsa with Proton-GE $GE_VERSION.
+ 2. Wait until Assetto Corsa launches (it takes a while).
+ 3. Exit Assetto Corsa.
+Then start the script again, and skip the step which deletes the wineprefix.${RESET}"
+  exit 1
+fi
 
 install-content-manager() {
   echo "Installing Content Manager..."
@@ -449,19 +442,10 @@ install-content-manager() {
   echo "When starting Content Manager, set the root Assetto Corsa folder to ${BOLD}Z:$AC_COMMON${RESET}"
 }
 
-check-csp() {
-  local current_csp_version=""
-  local data_manifest_file="$AC_COMMON/extension/config/data_manifest.ini"
-  if [[ -f "$data_manifest_file" ]]; then
-    current_csp_version="$(grep "SHADERS_PATCH=" "$data_manifest_file")"
-    current_csp_version="${current_csp_version#"SHADERS_PATCH="}"
-  fi
-  local verb
-  [[ "$current_csp_version" == "$CSP_VERSION" ]] &&
-    verb="Reinstall" || verb="Install"
-  ask "$verb Custom Shaders Patch v$CSP_VERSION?" && install-csp
-  return 0
-}
+# Checking if Content Manager is installed
+[[ -f "$AC_COMMON/AssettoCorsa_original.exe" ]] &&
+  verb="Reinstall" || verb="Install"
+ask-to-run "$verb Content Manager?" install-content-manager
 
 install-csp() {
   echo "Downloading CSP..."
@@ -475,8 +459,17 @@ install-csp() {
   run rm -rf "temp/"
 }
 
+CURRENT_CSP_VERSION=""
+CSP_MANIFEST_FILE="$AC_COMMON/extension/config/data_manifest.ini"
+if [[ -f "$CSP_MANIFEST_FILE" ]]; then
+  CURRENT_CSP_VERSION="$(grep "SHADERS_PATCH=" "$CSP_MANIFEST_FILE")"
+  CURRENT_CSP_VERSION="${CURRENT_CSP_VERSION#"SHADERS_PATCH="}"
+fi
+[[ "$CURRENT_CSP_VERSION" == "$CSP_VERSION" ]] &&
+  verb="Reinstall" || verb="Install"
+ask-to-run "$verb Custom Shaders Patch v$CSP_VERSION?" install-csp
+
 apply-csp-fixes() {
-  ask "Apply fixes for CSP?" || return 0
   echo "Adding override for dwrite.dll..."
   local cmd='wine reg add "HKEY_CURRENT_USER\Software\Wine\DllOverrides" /v "dwrite" /d "native,builtin" /f'
   run protontricks -c "$cmd" 244210
@@ -486,50 +479,17 @@ apply-csp-fixes() {
   run protontricks 244210 corefonts
 }
 
-check-csp-config() {
-  local cfg_file="$AC_COMMON/extension/config/data_alt_mapping.ini"
-  grep "\[NAMES_WINE\]" "$cfg_file" &> /dev/null ||
-    return
-  local prompt="Resolve some input mapping issues? (Only do this step if you have issues mapping your inputs)"
-  if ask "$prompt"; then
-    run sed '/\[NAMES_WINE\]/,$d' "$cfg_file" -i
-  fi
-}
+ask-to-run "Apply fixes for CSP?" apply-csp-fixes
 
-check-dxvk() {
-  if ask "Install DXVK? (can improve performance in some cases)"; then
-    echo "Installing DXVK..."
-    run protontricks --no-background-wineserver 244210 dxvk
-  fi
-}
+CSP_ALT_MAPPING_FILE="$AC_COMMON/extension/config/data_alt_mapping.ini"
+if grep "\[NAMES_WINE\]" "$CSP_ALT_MAPPING_FILE" &> /dev/null; then
+  # shellcheck disable=SC2016
+  ask-to-run "Resolve some input mapping issues? (Only do this step if you
+have issues mapping your inputs)" \
+    run sed '/\[NAMES_WINE\]/,$d' "$CSP_ALT_MAPPING_FILE" -i
+fi
 
-check-generated-files() {
-  if [[ ! -d "$AC_COMPATDATA/pfx/drive_c/Program Files (x86)/Steam/config" ]]; then
-    echo "\
-${BOLD}Before proceeding, please do the following to generate the wineprefix:
- 1. Launch Assetto Corsa with Proton-GE $GE_VERSION
- 2. Wait until Assetto Corsa launches (it takes a while)
- 3. Exit Assetto Corsa
-Then start the script again, and skip the step relating to deleting the wineprefix.${RESET}"
-    exit 1
-  else
-    return 1
-  fi
-}
+ask-to-run "Install DXVK? (can improve performance in some cases)" \
+  run protontricks --no-background-wineserver 244210 dxvk
 
-OPTIONAL_STEPS=(
-  check-start-menu-shortcut
-  check-proton
-  check-wineprefix
-  check-generated-files
-  check-content-manager
-  check-csp
-  apply-csp-fixes
-  check-csp-config
-  check-dxvk
-)
-echo
-for func in "${OPTIONAL_STEPS[@]}"; do
-  $func && echo
-done
 echo "${BOLD}All done!${RESET}"
