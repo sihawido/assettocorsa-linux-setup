@@ -216,8 +216,6 @@ fi
 # Setting paths dependent on STEAM_DIR
 AC_COMMON="$STEAM_DIR/steamapps/common/assettocorsa"
 COMPAT_TOOLS_DIR="$STEAM_DIR/compatibilitytools.d"
-# Setting universal paths
-AC_DESKTOP="$HOME/.local/share/applications/Assetto Corsa.desktop"
 
 # Getting path to Assetto Corsa
 ac-path-prompt() {
@@ -383,7 +381,6 @@ delete-wineprefix() {
   run mv "$ac_original_exe" "$ac_exe"
 }
 
-# Asking whether to delete wineprefix
 if [[ -d "$AC_COMPATDATA/pfx" ]]; then
   echo "Found existing wineprefix. Deleting it may solve AC not launching/crashing."
   ask-to-run "Delete the wineprefix and Content Manager? (preserves configs, \
@@ -401,7 +398,6 @@ Then start the script again, and skip the step which deletes the wineprefix.${RE
 fi
 
 install-content-manager() {
-  echo "Installing Content Manager..."
   run wget -q "https://acstuff.club/app/latest.zip" -P "temp/"
   run unzip -q "temp/latest.zip" -d "temp/"
   [[ -e "$AC_COMMON/AssettoCorsa.exe" ]] &&
@@ -411,7 +407,14 @@ install-content-manager() {
   run cp -r "temp/"* "$AC_COMMON/"
   run rm -rf "temp/"
   run mv "$AC_COMMON/Content Manager.exe" "$AC_COMMON/AssettoCorsa.exe"
+  echo "When starting Content Manager, set the root Assetto Corsa folder to ${BOLD}Z:$AC_COMMON${RESET}"
+}
 
+[[ -f "$AC_COMMON/AssettoCorsa_original.exe" ]] &&
+  verb="Reinstall" || verb="Install"
+ask-to-run "$verb Content Manager?" install-content-manager
+
+apply-content-manager-fixes() {
   echo "Installing fonts required for Content Manager..."
   run wget -q "https://files.acstuff.ru/shared/T0Zj/fonts.zip" -P "temp/"
   run unzip -qo "temp/fonts.zip" -d "temp/"
@@ -419,38 +422,35 @@ install-content-manager() {
   run cp -r "temp/system" "$AC_COMMON/content/fonts/"
   run rm -rf "temp/"
 
-  echo "Creating symlink..."
+  echo "Creating a symlink to loginusers.vdf..."
   local link_from="$STEAM_DIR/config/loginusers.vdf"
   local link_to="$AC_COMPATDATA/pfx/drive_c/Program Files (x86)/Steam/config/loginusers.vdf"
   run ln -sf "$link_from" "$link_to"
 
-  if [[ -f "$AC_DESKTOP" ]]; then
-    local mimelist="$HOME/.config/mimeapps.list"
-    # Cleaning up previous modifications to mimeapps.list
-    if [[ -f "$mimelist" ]]; then
-      run sed "s|x-scheme-handler/acmanager=Assetto Corsa.desktop;||g" -i "$mimelist"
-      run sed "s|x-scheme-handler/acmanager=Assetto Corsa.desktop||g" -i "$mimelist"
-      run sed '$!N; /^\(.*\)\n\1$/!P; D' -i "$mimelist"
-    fi
-    echo "Adding ability to open acmanager links..."
-    run sed "s|steam steam://rungameid/244210|$APPLAUNCH_AC|g" -i "$AC_DESKTOP"
-    run gio mime x-scheme-handler/acmanager "Assetto Corsa.desktop" 1>& /dev/null
-    echo "Opening ${BOLD}acmanager://${RESET} links will only work if Content Manager/Assetto Corsa is not open already."
-  else
-    echo "Assetto Corsa does not have a .desktop shortcut, URI links to CM will not work."
+  local desktop_entry="$HOME/.local/share/applications/Assetto Corsa.desktop"
+  if [[ ! -f "$desktop_entry" ]]; then
+    echo "Assetto Corsa does not have a .desktop entry, ${BOLD}acmanager://${RESET} links will not work."
+    return
   fi
-  echo "When starting Content Manager, set the root Assetto Corsa folder to ${BOLD}Z:$AC_COMMON${RESET}"
+  local mimeapps_list="$HOME/.config/mimeapps.list"
+  if [[ -f "$mimeapps_list" ]]; then
+    # Cleaning up previous modifications to mimeapps.list
+    run sed "s|x-scheme-handler/acmanager=Assetto Corsa.desktop;||g" -i "$mimeapps_list"
+    run sed "s|x-scheme-handler/acmanager=Assetto Corsa.desktop||g" -i "$mimeapps_list"
+    run sed '$!N; /^\(.*\)\n\1$/!P; D' -i "$mimeapps_list"
+  fi
+  echo "Adding ability to open ${BOLD}acmanager://${RESET} URIs..."
+  run sed "s|steam steam://rungameid/244210|$APPLAUNCH_AC|g" -i "$desktop_entry"
+  run gio mime "x-scheme-handler/acmanager" "Assetto Corsa.desktop"
+  echo "Opening ${BOLD}acmanager://${RESET} URIs will only work if Content Manager/Assetto Corsa is not running already."
 }
 
-# Checking if Content Manager is installed
-[[ -f "$AC_COMMON/AssettoCorsa_original.exe" ]] &&
-  verb="Reinstall" || verb="Install"
-ask-to-run "$verb Content Manager?" install-content-manager
+ask-to-run "Apply fixes for Content Manager?" apply-content-manager-fixes
 
 install-csp() {
-  echo "Downloading CSP..."
+  echo "Downloading..."
   run wget -q "https://acstuff.club/patch/?get=$CSP_VERSION" -P "temp/"
-  echo "Installing CSP..."
+  echo "Extracting..."
   # For some reason the downloaded file name is weird so we have to rename it
   run mv -f "temp/index.html?get=$CSP_VERSION" "temp/lights-patch-v$CSP_VERSION.zip"
   run unzip -qo "temp/lights-patch-v$CSP_VERSION.zip" -d "temp/"
