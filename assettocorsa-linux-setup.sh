@@ -201,20 +201,21 @@ fi
 
 if [[ "$STEAM_INSTALL" == "native" ]]; then
   STEAM_DIR="$NATIVE_STEAM_DIR"
-  APPLAUNCH_AC="steam -applaunch 244210 %u"
+  RUN_STEAM="steam"
 elif [[ "$STEAM_INSTALL" == "flatpak" ]]; then
   STEAM_DIR="$FLATPAK_STEAM_DIR"
-  APPLAUNCH_AC="flatpak run com.valvesoftware.Steam -applaunch 244210 %u"
+  RUN_STEAM="flatpak run com.valvesoftware.Steam"
 elif [[ "$STEAM_INSTALL" == "snap" ]]; then
   STEAM_DIR="$SNAP_STEAM_DIR"
-  APPLAUNCH_AC="snap run steam -applaunch 244210 %u"
+  RUN_STEAM="snap run steam"
 else
   echo "Invalid STEAM_INSTALL '$STEAM_INSTALL'"
   exit 1
 fi
 
-# Setting paths dependent on STEAM_DIR
+RUN_AC="$RUN_STEAM -applaunch 244210 %u"
 AC_COMMON="$STEAM_DIR/steamapps/common/assettocorsa"
+STEAM_CONFIG="$STEAM_DIR/config/config.vdf"
 COMPAT_TOOLS_DIR="$STEAM_DIR/compatibilitytools.d"
 
 # Getting path to Assetto Corsa
@@ -304,28 +305,77 @@ fi
 install-proton-ge() {
   local download_url="https://github.com/GloriousEggroll/proton-ge-custom\
 /releases/download/GE-Proton$GE_VERSION/GE-Proton$GE_VERSION.tar.gz"
-  echo "Downloading $PROTON_NAME..."
+  echo "Downloading..."
   run wget -q "$download_url" -P "temp/"
-  if [[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]]; then
-    echo "Removing previous installation of $PROTON_NAME..."
+  [[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]] &&
     run rm -rf "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION"
-  fi
-  echo "Installing $PROTON_NAME..."
+  echo "Extracting..."
   run mkdir -p "$COMPAT_TOOLS_DIR"
   run tar -xzf "temp/GE-Proton$GE_VERSION.tar.gz" -C "temp/"
   run cp -rfa "temp/GE-Proton$GE_VERSION" "$COMPAT_TOOLS_DIR"
   run rm -rf "temp/"
-  echo "${BOLD}To enable $PROTON_NAME for Assetto Corsa:
- 1. Restart Steam.
- 2. Go to Assetto Corsa > Properties > Compatability.
- 3. Turn on 'Force the use of a specific Steam Play compatability tool'
- 4. From the drop-down, select GE-Proton$GE_VERSION.${RESET}"
 }
 
 [[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]] &&
   verb="Reinstall" || verb="Install"
 echo "$PROTON_NAME is the latest tested version that works. Other versions may cause issues."
 ask-to-run "$verb $PROTON_NAME??" install-proton-ge
+
+get-proton-line-number() {
+  local start_ln end_ln
+  start_ln="$(nl "$STEAM_CONFIG" | grep "CompatToolMapping" | awk '{print $1}')"
+  end_ln="$(nl "$STEAM_CONFIG" | grep "priority" | tail -n 1 | awk '{print $1}')"
+  start_ln="$(nl "$STEAM_CONFIG" | sed -n "${start_ln},${end_ln}p" | grep "244210" | awk '{print $1}')"
+  end_ln="$(nl "$STEAM_CONFIG" | sed -n "${start_ln},${end_ln}p" | grep -F "}" | head -n 1 | awk '{print $1}')"
+  nl "$STEAM_CONFIG" | sed -n "${start_ln},${end_ln}p" | grep "name" | awk '{print $1}'
+}
+
+get-selected-proton() {
+  local line name
+  line="$(get-proton-line-number)"
+  name="$(sed -n "${line}p" "$STEAM_CONFIG" | awk '{print $2}')"
+  name="${name#'"'}" # removing leading "
+  name="${name%'"'}" # removing trailing "
+  echo "$name"
+}
+
+set-selected-proton() {
+  local line
+  line="$(get-proton-line-number)"
+  run sed -i "${line}s/.*/\
+                        \"name\"      \"GE-Proton$GE_VERSION\"/" "$STEAM_CONFIG"
+}
+
+CHANGE_SELECTED_PROTON=false
+SELECTED_PROTON="$(get-selected-proton)"
+echo "Assetto Corsa is currently using $SELECTED_PROTON."
+if [[ "$SELECTED_PROTON" != "GE-Proton$GE_VERSION" ]]; then
+  ask "Change to GE-Proton$GE_VERSION?" &&
+    CHANGE_SELECTED_PROTON=true
+fi
+echo
+
+stop-steam() {
+  $RUN_STEAM "steam://exit"
+  while pgrep "steam" &> /dev/null; do
+    sleep 1
+  done
+}
+
+start-steam() {
+  $RUN_STEAM &> /dev/null & disown
+}
+
+if [[ "$CHANGE_SELECTED_PROTON" == true ]]; then
+  if pgrep "steam" &> /dev/null; then
+    echo "Steam requires a restart to apply these changes."
+    ask-to-run "Restart Steam now?" stop-steam
+    set-selected-proton
+    start-steam
+  else
+    set-selected-proton
+  fi
+fi
 
 delete-wineprefix() {
   # asking whether to get rid of previous configs
@@ -381,7 +431,7 @@ delete-wineprefix() {
   run mv "$ac_original_exe" "$ac_exe"
 }
 
-if [[ -d "$AC_COMPATDATA/pfx" ]]; then
+if [[ -f "$AC_COMPATDATA/pfx/user.reg" && -d "$AC_COMPATDATA/pfx/drive_c" ]]; then
   echo "Found existing wineprefix. Deleting it may solve AC not launching/crashing."
   ask-to-run "Delete the wineprefix and Content Manager? (preserves configs, \
 presets and mods)" delete-wineprefix
@@ -389,11 +439,12 @@ fi
 
 if [[ ! -d "$AC_COMPATDATA/pfx/drive_c/Program Files (x86)/Steam/config" ]]; then
   echo "\
-${BOLD}Before proceeding, please do the following to generate the wineprefix:
- 1. Launch Assetto Corsa with Proton-GE $GE_VERSION.
- 2. Wait until Assetto Corsa launches (it takes a while).
- 3. Exit Assetto Corsa.
-Then start the script again, and skip the step which deletes the wineprefix.${RESET}"
+Before proceeding, please do the following to generate the wineprefix:
+ 1. Launch Assetto Corsa with $PROTON_NAME.
+ 2. Wait until it launches (it'll take a while).
+ 3. Close Assetto Corsa.
+
+Then start the script again, and skip the step which deletes the wineprefix."
   exit 1
 fi
 
@@ -440,7 +491,7 @@ apply-content-manager-fixes() {
     run sed '$!N; /^\(.*\)\n\1$/!P; D' -i "$mimeapps_list"
   fi
   echo "Adding ability to open ${BOLD}acmanager://${RESET} URIs..."
-  run sed "s|steam steam://rungameid/244210|$APPLAUNCH_AC|g" -i "$desktop_entry"
+  run sed "s|steam steam://rungameid/244210|$RUN_AC|g" -i "$desktop_entry"
   run gio mime "x-scheme-handler/acmanager" "Assetto Corsa.desktop"
   echo "Opening ${BOLD}acmanager://${RESET} URIs will only work if Content Manager/Assetto Corsa is not running already."
 }
