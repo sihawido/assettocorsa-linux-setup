@@ -54,7 +54,7 @@ run() {
 ${RED}Encountered an error while running '$*' at line $line:${RESET}
 $output
 
-${YELLOW}If this is an issue, please report it on $(hyperlinkg Github "$ISSUES_URL").${RESET}
+${YELLOW}If this is an issue, please report it on $(hyperlink Github "$ISSUES_URL").${RESET}
 "
   exit "$status"
 }
@@ -260,17 +260,18 @@ fi
 
 # Setting paths dependent on path to Assetto Corsa
 STEAMAPPS="${AC_COMMON%"/common/assettocorsa"}"
-AC_COMPATDATA="$STEAMAPPS/compatdata/244210"
+COMPATDATA_DIR="$STEAMAPPS/compatdata"
+AC_COMPATDATA_DIR="$STEAMAPPS/compatdata/244210"
 
 # Warning about assetto being installed on an ntfs partition
-INSTALLED_ON="$(findmnt -no SOURCE --target "$AC_COMPATDATA")"
+INSTALLED_ON="$(findmnt -no SOURCE --target "$COMPATDATA_DIR")"
 INSTALLED_ON="${INSTALLED_ON%\[/home\]}"
 FS_TYPE="$(lsblk -no fstype "$INSTALLED_ON")"
 [[ "$FS_TYPE" == "ntfs" ]] &&
   echo "${YELLOW}Assetto Corsa is installed on a NTFS partition. This will cause issues.${RESET}"
 
 # Warning about low available space on the partition
-FREE_SPACE="$(df -P "$AC_COMPATDATA" | tail -1 | awk '{print $3}')"
+FREE_SPACE="$(df -P "$COMPATDATA_DIR" | tail -1 | awk '{print $3}')"
 (( FREE_SPACE < 1000000 )) &&
   echo "${YELLOW}The partition Assetto Corsa is installed on has less than 1GB of free space.${RESET}"
 
@@ -295,7 +296,7 @@ ask-to-run() {
 }
 
 # Asking whether to delete start menu shortcut which might cause content manager to crash
-CM_START_MENU_LNK="$AC_COMPATDATA/pfx/drive_c/users/steamuser/AppData/Roaming\
+CM_START_MENU_LNK="$AC_COMPATDATA_DIR/pfx/drive_c/users/steamuser/AppData/Roaming\
 /Microsoft/Windows/Start Menu/Programs/Content Manager.lnk"
 if [[ -f "$CM_START_MENU_LNK" ]]; then
   echo "Start Menu Shortcut for Content Manager found. This can cause crashes on launch."
@@ -388,8 +389,8 @@ delete-wineprefix() {
     fi
   fi
   # Saving configs
-  local ac_config_dir="$AC_COMPATDATA/pfx/drive_c/users/steamuser/Documents/Assetto Corsa"
-  local cm_config_dir="$AC_COMPATDATA/pfx/drive_c/users/steamuser/AppData/Local/AcTools Content Manager"
+  local ac_config_dir="$AC_COMPATDATA_DIR/pfx/drive_c/users/steamuser/Documents/Assetto Corsa"
+  local cm_config_dir="$AC_COMPATDATA_DIR/pfx/drive_c/users/steamuser/AppData/Local/AcTools Content Manager"
   run mkdir "ac_configs/"
   if [[ -d "$ac_config_dir" ]]; then
     echo "Saving AC configs and presets..."
@@ -400,21 +401,21 @@ delete-wineprefix() {
     run cp -r "$cm_config_dir" "ac_configs/"
   fi
   # Deleting Wineprefix
-  if [[ -d "$AC_COMPATDATA/pfx" ]]; then
+  if [[ -d "$AC_COMPATDATA_DIR/pfx" ]]; then
     echo "Deleting wineprefix..."
-    run rm -rf "$AC_COMPATDATA"
+    run rm -rf "$AC_COMPATDATA_DIR"
   fi
   # Copying back the saved configs
   local -i copied=0
   if [[ -d "ac_configs/Assetto Corsa" ]]; then
     echo "Copying saved AC configs and presets..."
-    run mkdir -p "$AC_COMPATDATA/pfx/drive_c/users/steamuser/Documents"
+    run mkdir -p "$AC_COMPATDATA_DIR/pfx/drive_c/users/steamuser/Documents"
     run cp -r "ac_configs/Assetto Corsa" "$ac_config_dir"
     copied+=1
   fi
   if [[ -d "ac_configs/AcTools Content Manager" ]]; then
     echo "Copying saved CM configs and presets..."
-    run mkdir -p "$AC_COMPATDATA/pfx/drive_c/users/steamuser/AppData/Local"
+    run mkdir -p "$AC_COMPATDATA_DIR/pfx/drive_c/users/steamuser/AppData/Local"
     run cp -r "ac_configs/AcTools Content Manager" "$cm_config_dir"
     copied+=1
   fi
@@ -431,13 +432,13 @@ delete-wineprefix() {
   run mv "$ac_original_exe" "$ac_exe"
 }
 
-if [[ -f "$AC_COMPATDATA/pfx/user.reg" && -d "$AC_COMPATDATA/pfx/drive_c" ]]; then
+if [[ -f "$AC_COMPATDATA_DIR/pfx/user.reg" && -d "$AC_COMPATDATA_DIR/pfx/drive_c" ]]; then
   echo "Found existing wineprefix. Deleting it may solve AC not launching/crashing."
   ask-to-run "Delete the wineprefix and Content Manager? (preserves configs, \
 presets and mods)" delete-wineprefix
 fi
 
-if [[ ! -d "$AC_COMPATDATA/pfx/drive_c/Program Files (x86)/Steam/config" ]]; then
+if [[ ! -d "$AC_COMPATDATA_DIR/pfx/drive_c/Program Files (x86)/Steam/config" ]]; then
   echo "\
 Before proceeding, please do the following to generate the wineprefix:
  1. Launch Assetto Corsa with $PROTON_NAME.
@@ -475,7 +476,7 @@ apply-content-manager-fixes() {
 
   echo "Creating a symlink to loginusers.vdf..."
   local link_from="$STEAM_DIR/config/loginusers.vdf"
-  local link_to="$AC_COMPATDATA/pfx/drive_c/Program Files (x86)/Steam/config/loginusers.vdf"
+  local link_to="$AC_COMPATDATA_DIR/pfx/drive_c/Program Files (x86)/Steam/config/loginusers.vdf"
   run ln -sf "$link_from" "$link_to"
 
   local desktop_entry="$HOME/.local/share/applications/Assetto Corsa.desktop"
