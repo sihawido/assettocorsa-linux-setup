@@ -320,31 +320,55 @@ install-proton-ge() {
 [[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]] &&
   verb="Reinstall" || verb="Install"
 echo "$PROTON_NAME is the latest tested version that works. Other versions may cause issues."
-ask-to-run "$verb $PROTON_NAME??" install-proton-ge
+ask-to-run "$verb $PROTON_NAME?" install-proton-ge
+
+dequote() {
+  for arg; do
+    arg="${arg#"\""}"
+    arg="${arg%"\""}"
+    echo "$arg"
+  done
+}
+
+NL_STEAM_CONFIG="$(nl "$STEAM_CONFIG")"
 
 get-proton-line-number() {
-  local start_ln end_ln
-  start_ln="$(nl "$STEAM_CONFIG" | grep "CompatToolMapping" | awk '{print $1}')"
-  end_ln="$(nl "$STEAM_CONFIG" | grep "priority" | tail -n 1 | awk '{print $1}')"
-  start_ln="$(nl "$STEAM_CONFIG" | sed -n "${start_ln},${end_ln}p" | grep "244210" | awk '{print $1}')"
-  end_ln="$(nl "$STEAM_CONFIG" | sed -n "${start_ln},${end_ln}p" | grep -F "}" | head -n 1 | awk '{print $1}')"
-  nl "$STEAM_CONFIG" | sed -n "${start_ln},${end_ln}p" | grep "name" | awk '{print $1}'
+  local app_id="$1"
+  local start_ln end_ln buf
+  start_ln="$(grep "CompatToolMapping" <<< "$NL_STEAM_CONFIG" | awk '{print $1}')"
+  end_ln="$(grep "priority" <<< "$NL_STEAM_CONFIG" | tail -n 1 | awk '{print $1}')"
+  buf="$(sed -n "${start_ln},${end_ln}p" <<< "$NL_STEAM_CONFIG" | grep "$app_id")" ||
+    return "$?"
+  start_ln="$(head -n 1 <<< "$buf" | awk '{print $1}')"
+  end_ln="$(sed -n "${start_ln},${end_ln}p" <<< "$NL_STEAM_CONFIG" | grep "}" | head -n 1 | awk '{print $1}')"
+  sed -n "${start_ln},${end_ln}p" <<< "$NL_STEAM_CONFIG" | grep "name" | awk '{print $1}'
 }
 
 get-selected-proton() {
-  local line name
-  line="$(get-proton-line-number)"
-  name="$(sed -n "${line}p" "$STEAM_CONFIG" | awk '{print $2}')"
-  name="${name#'"'}" # removing leading "
-  name="${name%'"'}" # removing trailing "
-  echo "$name"
+  local line_num
+  line_num="$(get-proton-line-number 244210 || get-proton-line-number 0)"
+  dequote "$(sed "${line_num}q;d" "$STEAM_CONFIG" | awk '{print $2}')"
 }
 
 set-selected-proton() {
-  local line
-  line="$(get-proton-line-number)"
-  run sed -i "${line}s/.*/\
-                        \"name\"      \"GE-Proton$GE_VERSION\"/" "$STEAM_CONFIG"
+  local line_num five_tabs replacement
+  five_tabs=$'\t\t\t\t\t'
+  replacement="$five_tabs\t\"name\""$'\t\t'"\"GE-Proton$GE_VERSION\""
+  if line_num="$(get-proton-line-number 244210)"; then
+    run sed -i "${line_num}s/.*/$replacement/" "$STEAM_CONFIG"
+  else
+    line_num="$(get-proton-line-number 0)"
+    line_num=$((line_num - 2))
+    replacement="\
+${five_tabs}\"244210\"
+${five_tabs}{
+$replacement
+${five_tabs}\t\"config\"\t\t\"\"
+${five_tabs}\t\"priority\"\t\t\"250\"
+${five_tabs}}"
+    awk -i inplace --assign x="$replacement" \
+      "NR==${line_num}"' {print x} {print}' "$STEAM_CONFIG"
+  fi
 }
 
 CHANGE_SELECTED_PROTON=false
