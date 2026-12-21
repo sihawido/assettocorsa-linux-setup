@@ -10,11 +10,17 @@ if [[ "$USER" == "root" ]]; then
   exit 1
 fi
 
-# Constants
-GE_VERSION="9-20"
-PROTON_NAME="ProtonGE $GE_VERSION"
-CSP_VERSION="0.3.1"
+is-in-array() {
+  local arg="$1"
+  shift
+  for item; do
+    [[ "$arg" == "$item" ]] &&
+      return 0
+  done
+  return 1
+}
 
+# Links
 REPO_URL="https://github.com/sihawido/assettocorsa-linux-setup"
 ISSUES_URL="$REPO_URL/issues"
 
@@ -23,6 +29,17 @@ RESET=$'\e[0m'
 BOLD=$'\e[1m'
 RED=$'\e[31m'
 YELLOW=$'\e[33m'
+
+# Constants
+CPU_ARCH="$(uname -m)"
+if ! is-in-array "$CPU_ARCH" x86_64 aarch64; then
+  echo "Unsupported CPU architecture: $CPU_ARCH"
+  exit 1
+fi
+GE_VERSION="11-19"
+PROTON_NAME="GE-Proton$GE_VERSION"
+CSP_VERSION="0.3.1"
+LAUNCH_OPTIONS="WINE_DBGHELP_OLD_PDB=1 PROTON_USE_WAYLAND=1 %command%"
 
 # Embeds a url into some text.
 hyperlink() {
@@ -77,16 +94,6 @@ getbin() {
   else
     return 1
   fi
-}
-
-is-in-array() {
-  local arg="$1"
-  shift
-  for item; do
-    [[ "$arg" == "$item" ]] &&
-      return 0
-  done
-  return 1
 }
 
 get-os-release-var() {
@@ -305,22 +312,24 @@ fi
 
 install-proton-ge() {
   local download_url="https://github.com/GloriousEggroll/proton-ge-custom\
-/releases/download/GE-Proton$GE_VERSION/GE-Proton$GE_VERSION.tar.gz"
+/releases/download/$PROTON_NAME/$PROTON_NAME-$CPU_ARCH.tar.gz"
   echo "Downloading..."
   run wget -q "$download_url" -P "temp/"
-  [[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]] &&
-    run rm -rf "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION"
+  local old_install_dir="$COMPAT_TOOLS_DIR/$PROTON_NAME-$CPU_ARCH"
+  [[ -d "$old_install_dir" ]] &&
+    run rm -rf "$old_install_dir"
   echo "Extracting..."
   run mkdir -p "$COMPAT_TOOLS_DIR"
-  run tar -xzf "temp/GE-Proton$GE_VERSION.tar.gz" -C "temp/"
-  run cp -rfa "temp/GE-Proton$GE_VERSION" "$COMPAT_TOOLS_DIR"
+  run tar -xzf "temp/$PROTON_NAME-$CPU_ARCH.tar.gz" -C "temp/"
+  run cp -rfa "temp/$PROTON_NAME-$CPU_ARCH" "$COMPAT_TOOLS_DIR"
   run rm -rf "temp/"
 }
 
-[[ -d "$COMPAT_TOOLS_DIR/GE-Proton$GE_VERSION" ]] &&
+[[ -d "$COMPAT_TOOLS_DIR/$PROTON_NAME-$CPU_ARCH" ]] &&
   verb="Reinstall" || verb="Install"
-echo "$PROTON_NAME is the latest tested version that works. Other versions may cause issues."
-ask-to-run "$verb $PROTON_NAME?" install-proton-ge
+echo "${BOLD}$PROTON_NAME${RESET} is the latest tested version that works. \
+Other versions may cause issues."
+ask-to-run "$verb ${BOLD}$PROTON_NAME${RESET}?" install-proton-ge
 
 dequote() {
   for arg; do
@@ -353,7 +362,7 @@ get-selected-proton() {
 set-selected-proton() {
   local line_num five_tabs replacement
   five_tabs=$'\t\t\t\t\t'
-  replacement="$five_tabs\t\"name\""$'\t\t'"\"GE-Proton$GE_VERSION\""
+  replacement="$five_tabs\t\"name\""$'\t\t'"\"$PROTON_NAME-$CPU_ARCH\""
   if line_num="$(get-proton-line-number 244210)"; then
     run sed -i "${line_num}s/.*/$replacement/" "$STEAM_CONFIG"
   else
@@ -374,14 +383,113 @@ ${five_tabs}}"
 CHANGE_SELECTED_PROTON=false
 SELECTED_PROTON="$(get-selected-proton)"
 echo "Assetto Corsa is currently using $SELECTED_PROTON."
-if [[ "$SELECTED_PROTON" != "GE-Proton$GE_VERSION" ]]; then
-  ask "Change to GE-Proton$GE_VERSION?" &&
+if [[ "$SELECTED_PROTON" != "$PROTON_NAME-$CPU_ARCH" ]]; then
+  ask "Change to $PROTON_NAME?" &&
     CHANGE_SELECTED_PROTON=true
 fi
 echo
 
+declare -A USER_NAME_TO_ID
+LOGINUSERS_FILE="$STEAM_DIR/config/loginusers.vdf"
+NL_LOGINUSERS="$(nl "$LOGINUSERS_FILE")"
+while IFS= read -r line; do
+  user_name="$(awk '{print $3}' <<< "$line")"
+  user_name="$(dequote "$user_name")"
+  line_num="$(awk '{print $1}' <<< "$line")"
+  user_id_ln="$(head -n "$line_num" <<< "$NL_LOGINUSERS" | grep "{" | tail -n 1 | awk '{print $1}')"
+  user_id_ln=$((user_id_ln - 1))
+  user_id="$(sed -n "${user_id_ln}p" <<< "$NL_LOGINUSERS" | awk '{print $2}')"
+  user_id="$(dequote "$user_id")"
+  user_id=$((user_id - 76561197960265728))
+  USER_NAME_TO_ID["$user_name"]="$user_id"
+done <<< "$(grep "PersonaName" <<< "$NL_LOGINUSERS")"
+
+N_USERS="${#USER_NAME_TO_ID[@]}"
+SELECTED_USER_ID=""
+if ((N_USERS < 1)); then
+  echo "${RED}Could not find any logged in Steam users.{$RESET}"
+  exit 1
+elif ((N_USERS == 1)); then
+  for key in "${!USER_NAME_TO_ID[@]}"; do
+    SELECTED_USER_ID="${USER_NAME_TO_ID[$key]}"
+    break
+  done
+elif ((N_USERS > 1)); then
+  echo "Multiple logged in Steam users found."
+  PS3="Select your account: "
+  select key in "${!SELECTED_USER_ID[@]}"; do
+    SELECTED_USER_ID="${USER_NAME_TO_ID[$key]}"
+    break
+  done
+fi
+
+LOCALCONFIG_FILE="$STEAM_DIR/userdata/$SELECTED_USER_ID/config/localconfig.vdf"
+NL_LOCALCONFIG="$(nl "$LOCALCONFIG_FILE")"
+
+get-ac-localconfig-block() {
+  while IFS= read -r line; do
+    start_ln="$(awk '{print $1}' <<< "$line")"
+    next_ln=$((start_ln + 1))
+    next_word="$(sed -n "${next_ln}p" <<< "$NL_LOCALCONFIG" | awk '{print $2}')"
+    [[ "$next_word" != "{" ]] &&
+      continue
+    depth=1
+    cur_ln=$((next_ln + 1))
+    while ((depth > 0)); do
+      word="$(sed -n "${cur_ln}p" <<< "$NL_LOCALCONFIG" | awk '{print $2}')"
+      if [[ "$word" == "{" ]]; then
+        depth=$((depth + 1))
+      elif [[ "$word" == "}" ]]; then
+        depth=$((depth - 1))
+      fi
+      cur_ln=$((cur_ln + 1))
+    done
+    end_ln=$((cur_ln - 2))
+    start_ln=$((start_ln + 2))
+    sed -n "${start_ln},${end_ln}p" <<< "$NL_LOCALCONFIG"
+    break
+  done <<< "$(grep "244210" <<< "$NL_LOCALCONFIG")"
+}
+
+get-launch-options() {
+  local block line words
+  block="$(get-ac-localconfig-block)"
+  line="$(grep "LaunchOptions" <<< "$block")" ||
+    return 1
+  read -ra words <<< "$line"
+  dequote "${words[*]:2}"
+}
+
+set-launch-options() {
+  local block line line_num replacement
+  replacement=$'\t\t\t\t\t\t'"\"LaunchOptions\""$'\t\t'"\"$LAUNCH_OPTIONS\""
+  block="$(get-ac-localconfig-block)"
+  if line="$(grep "LaunchOptions" <<< "$block")"; then
+    line_num="$(awk '{print $1}' <<< "$line")"
+    run sed -i "${line_num}s/.*/$replacement/" "$LOCALCONFIG_FILE"
+  else
+    line_num="$(head -n 1 <<< "$block" | awk '{print $1}')"
+    run awk -i inplace --assign x="$replacement" \
+      "NR==${line_num}"' {print x} {print}' "$LOCALCONFIG_FILE"
+  fi
+}
+
+if CURRENT_LAUNCH_OPTIONS="$(get-launch-options)"; then
+  echo "Current launch options:"
+  echo "${BOLD}${CURRENT_LAUNCH_OPTIONS}${RESET}"
+fi
+
+CHANGE_LAUNCH_OPTIONS=false
+if [[ "$LAUNCH_OPTIONS" != "$CURRENT_LAUNCH_OPTIONS" ]]; then
+  echo "Recommended launch options:"
+  echo "${BOLD}${LAUNCH_OPTIONS}${RESET}"
+  ask "Change to recommended launch options for Assetto Corsa?:" &&
+    CHANGE_LAUNCH_OPTIONS=true
+fi
+echo
+
 stop-steam() {
-  $RUN_STEAM "steam://exit"
+  run $RUN_STEAM "steam://exit"
   while pgrep "steam" &> /dev/null; do
     sleep 1
   done
@@ -391,15 +499,21 @@ start-steam() {
   $RUN_STEAM &> /dev/null & disown
 }
 
-if [[ "$CHANGE_SELECTED_PROTON" == true ]]; then
-  if pgrep "steam" &> /dev/null; then
+if [[ "$CHANGE_SELECTED_PROTON" == true || "$CHANGE_LAUNCH_OPTIONS" == true ]]; then
+  pgrep "steam" &> /dev/null
+  IS_STEAM_RUNNING="$?"
+  if [[ "$IS_STEAM_RUNNING" == "0" ]]; then
     echo "Steam requires a restart to apply these changes."
-    ask-to-run "Restart Steam now?" stop-steam
-    set-selected-proton
-    start-steam
-  else
-    set-selected-proton
+    ask "Restart Steam now?" || exit 1
+    stop-steam
+    echo
   fi
+  [[ "$CHANGE_SELECTED_PROTON" == true ]] &&
+    set-selected-proton
+  [[ "$CHANGE_LAUNCH_OPTIONS" == true ]] &&
+    set-launch-options
+  [[ "$IS_STEAM_RUNNING" == "0" ]] &&
+    run start-steam
 fi
 
 delete-wineprefix() {
@@ -483,7 +597,8 @@ install-content-manager() {
   run cp -r "temp/"* "$AC_COMMON/"
   run rm -rf "temp/"
   run mv "$AC_COMMON/Content Manager.exe" "$AC_COMMON/AssettoCorsa.exe"
-  echo "When starting Content Manager, set the root Assetto Corsa folder to ${BOLD}Z:$AC_COMMON${RESET}"
+  echo "When starting Content Manager, set the root Assetto Corsa folder to:"
+  echo "${BOLD}Z:$AC_COMMON${RESET}"
 }
 
 [[ -f "$AC_COMMON/AssettoCorsa_original.exe" ]] &&
@@ -560,7 +675,7 @@ ask-to-run "Apply fixes for CSP?" apply-csp-fixes
 CSP_ALT_MAPPING_FILE="$AC_COMMON/extension/config/data_alt_mapping.ini"
 if grep "\[NAMES_WINE\]" "$CSP_ALT_MAPPING_FILE" &> /dev/null; then
   # shellcheck disable=SC2016
-  ask-to-run "Resolve some input mapping issues? (Only do this step if you
+  ask-to-run "Resolve some input mapping issues? (Only do this step if you \
 have issues mapping your inputs)" \
     run sed '/\[NAMES_WINE\]/,$d' "$CSP_ALT_MAPPING_FILE" -i
 fi
