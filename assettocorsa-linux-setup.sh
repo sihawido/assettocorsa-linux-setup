@@ -417,7 +417,7 @@ elif ((N_USERS == 1)); then
 elif ((N_USERS > 1)); then
   echo "Multiple logged in Steam users found."
   PS3="Select your account: "
-  select key in "${!SELECTED_USER_ID[@]}"; do
+  select key in "${!USER_NAME_TO_ID[@]}"; do
     SELECTED_USER_ID="${USER_NAME_TO_ID[$key]}"
     break
   done
