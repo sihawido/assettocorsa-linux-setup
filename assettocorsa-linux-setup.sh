@@ -598,7 +598,7 @@ install-content-manager() {
   run rm -rf "temp/"
   run mv "$AC_COMMON/Content Manager.exe" "$AC_COMMON/AssettoCorsa.exe"
   echo "When starting Content Manager, set the root Assetto Corsa folder to:"
-  echo "${BOLD}Z:$AC_COMMON${RESET}"
+  echo "${BOLD}Z:${AC_COMMON//\//\\}${RESET}"
 }
 
 [[ -f "$AC_COMMON/AssettoCorsa_original.exe" ]] &&
