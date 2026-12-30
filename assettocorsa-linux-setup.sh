@@ -36,10 +36,10 @@ if ! is-in-array "$CPU_ARCH" x86_64 aarch64; then
   echo "Unsupported CPU architecture: $CPU_ARCH"
   exit 1
 fi
-GE_VERSION="11-19"
+GE_VERSION="11-20"
 PROTON_NAME="GE-Proton$GE_VERSION"
 CSP_VERSION="0.3.1"
-LAUNCH_OPTIONS="WINE_DBGHELP_OLD_PDB=1 PROTON_USE_WAYLAND=1 %command%"
+LAUNCH_OPTIONS="PROTON_USE_WAYLAND=1 %command%"
 
 # Embeds a url into some text.
 hyperlink() {
